@@ -1086,6 +1086,45 @@ test("agent handles delegate create, send, timeline refetch, archive, and local 
   await client.close();
 });
 
+test("agent handles rename the agent through the existing update RPC", async () => {
+  const { client, ws } = await connectClient();
+  const agent = client.agents.ref("agent_sdk");
+
+  const renamePromise = agent.setTitle("Review auth flow");
+  const request = parseSentSessionMessage(ws.sent.at(-1));
+  expect(request).toMatchObject({
+    type: "update_agent_request",
+    agentId: "agent_sdk",
+    name: "Review auth flow",
+  });
+  expect(request).not.toHaveProperty("labels");
+
+  ws.message(
+    sessionMessage({
+      type: "update_agent_response",
+      payload: {
+        requestId: (request as { requestId: string }).requestId,
+        agentId: "agent_sdk",
+        accepted: true,
+        error: null,
+      },
+    }),
+  );
+
+  await expect(renamePromise).resolves.toBeUndefined();
+  await client.close();
+});
+
+test("agent handles reject an empty title without sending a request", async () => {
+  const { client, ws } = await connectClient();
+  const agent = client.agents.ref("agent_sdk");
+  const sentBefore = ws.sent.length;
+
+  await expect(agent.setTitle("   ")).rejects.toThrow("Agent title cannot be empty");
+  expect(ws.sent).toHaveLength(sentBefore);
+  await client.close();
+});
+
 test("agent handles list the session's own commands through the existing daemon RPC", async () => {
   const { client, ws } = await connectClient();
   const agent = client.agents.ref("agent_sdk");
